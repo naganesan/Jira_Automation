@@ -1,0 +1,35 @@
+{
+  "name": "jira-ai-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "sprint-mcp": "tsx src/mcp-jira-sprint/server.ts",
+    "seed-backlog": "tsx src/scripts/seed-backlog.ts",
+    "assign-sprints-by-priority": "tsx src/scripts/assign-sprints-by-priority.ts",
+    "transition-tasks-in-progress": "tsx src/scripts/transition-seed-in-progress.ts --type=Task",
+    "transition-stories-in-progress": "tsx src/scripts/transition-seed-in-progress.ts --type=Story",
+    "transition-seed-in-progress": "tsx src/scripts/transition-seed-in-progress.ts --type=all",
+    "assign-stories-to-people": "tsx src/scripts/assign-tasks-to-people.ts --type=Story",
+    "assign-all-to-people": "tsx src/scripts/assign-tasks-to-people.ts --type=all",
+    "bootstrap-aif": "tsx src/scripts/bootstrap-project.ts --project=AIF --board=70"
+  },
+  "dependencies": {
+    "@cursor/sdk": "^1.0.17",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "uuid": "^11.1.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.13.10",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}
