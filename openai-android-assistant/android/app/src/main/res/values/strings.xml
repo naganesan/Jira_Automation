@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">OpenAI Assistant</string>
+    <string name="hint_message">Ask OpenAI anything…</string>
+    <string name="send">Send</string>
+    <string name="checking_backend">Checking backend…</string>
+    <string name="backend_offline">Backend offline — start server on Mac port 8090</string>
+    <string name="backend_online">Connected to Mac backend</string>
+</resources>

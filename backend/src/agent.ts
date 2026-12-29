@@ -1,5 +1,6 @@
+import { Agent } from "@cursor/sdk"
 import type { McpServerConfig, SDKAgent, SettingSource } from "@cursor/sdk"
-import { config, requireConfig } from "./config.js"
+import { config, projectRoot, requireConfig } from "./config.js"
 
 const ATLASSIAN_MCP_URL = "https://mcp.atlassian.com/v1/mcp/authv2"
 
@@ -11,9 +12,10 @@ Default project key: ${config.jiraProjectKey}
 Default board ID: ${config.jiraBoardId}
 
 Rules:
-- Use Atlassian MCP for issue CRUD (createJiraIssue, searchJiraIssuesUsingJql, editJiraIssue, getVisibleJiraProjects, etc.)
-- Use jira-sprint MCP for ALL sprint operations — never ask the user to rename or create sprints manually in the Jira UI
-- Sprint tools: listBoardSprints, findSprintByName, createSprint, updateSprint, moveIssuesToSprint, ensureSprintWithIssues
+- Use Atlassian MCP for official Rovo tools when available
+- Use **jira-python** MCP for JQL search, create issue, sprint CRUD, project stats (Python Jira REST)
+- Use **jira-sprint** MCP as alternative for sprint operations (Node)
+- Prefer jira-python tools: jira_search_jql, jira_create_issue, jira_list_sprints, jira_move_issues_to_sprint
 - For "create sprint X and assign issues": call ensureSprintWithIssues with name, issueKeys, and renameFrom if renaming an existing sprint (e.g. renameFrom "Demo Sprint" → name "Dinesh Demo")
 - Before creating issues, ask for missing details: project key, issue type, summary, description, priority
 - When planning stories, propose a structure first and ask for confirmation before bulk creation
@@ -53,6 +55,12 @@ export function getMcpServers(): Record<string, McpServerConfig> {
     JIRA_BOARD_ID: String(config.jiraBoardId),
   }
 
+  const jiraPython: McpServerConfig = {
+    type: "stdio",
+    command: "bash",
+    args: [`${projectRoot}/mcp-jira-python/run.sh`],
+  }
+
   const jiraSprint: McpServerConfig = {
     type: "stdio",
     command: "npm",
@@ -74,6 +82,7 @@ export function getMcpServers(): Record<string, McpServerConfig> {
         },
       },
       "jira-sprint": jiraSprint,
+      "jira-python": jiraPython,
     }
   }
 
@@ -84,6 +93,7 @@ export function getMcpServers(): Record<string, McpServerConfig> {
       args: ["-y", "mcp-remote@latest", ATLASSIAN_MCP_URL],
     },
     "jira-sprint": jiraSprint,
+    "jira-python": jiraPython,
   }
 }
 
@@ -107,10 +117,26 @@ export function getAgentOptions() {
   return {
     ...base,
     local: {
-      cwd: process.cwd(),
+      cwd: projectRoot,
       settingSources: ["project"] as SettingSource[],
     },
   }
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+export function isTransientAgentError(error: unknown): boolean {
+  const message = (error instanceof Error ? error.message : String(error)).toLowerCase()
+  return (
+    message.includes("econnreset") ||
+    message.includes("connecterror") ||
+    message.includes("[aborted]") ||
+    message.includes("socket hang up") ||
+    message.includes("network") ||
+    message.includes("already has active run")
+  )
 }
 
 export async function runCursorChat(
@@ -118,33 +144,61 @@ export async function runCursorChat(
   userMessage: string,
   history: ChatMessage[]
 ): Promise<ChatResult> {
-  const run = await agent.send(buildPrompt(userMessage, history))
+  let run
+  try {
+    run = await agent.send(buildPrompt(userMessage, history))
+  } catch (error) {
+    throw error
+  }
+
   let reply = ""
 
-  for await (const event of run.stream()) {
-    if (event.type === "assistant") {
-      for (const block of event.message.content) {
-        if (block.type === "text") reply += block.text
+  try {
+    for await (const event of run.stream()) {
+      if (event.type === "assistant") {
+        for (const block of event.message.content) {
+          if (block.type === "text") reply += block.text
+        }
       }
+    }
+
+    const result = await run.wait()
+
+    if (result.status === "error") {
+      throw new Error(`Cursor agent run failed: ${result.id}`)
+    }
+
+    const finalReply = reply.trim() || result.result?.trim() || "Done. Check Jira for updates."
+
+    return {
+      reply: finalReply,
+      agentId: agent.agentId,
+      runId: result.id,
+      history: [
+        ...history,
+        { role: "user", content: userMessage },
+        { role: "assistant", content: finalReply },
+      ],
+    }
+  } catch (error) {
+    throw error
+  }
+}
+
+export async function createAgentWithRetry(maxAttempts = 3): Promise<SDKAgent> {
+  let lastError: unknown
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await Agent.create(getAgentOptions())
+    } catch (error) {
+      lastError = error
+      if (!isTransientAgentError(error) || attempt === maxAttempts) break
+      await sleep(800 * attempt)
     }
   }
 
-  const result = await run.wait()
-
-  if (result.status === "error") {
-    throw new Error(`Cursor agent run failed: ${result.id}`)
-  }
-
-  const finalReply = reply.trim() || result.result?.trim() || "Done. Check Jira for updates."
-
-  return {
-    reply: finalReply,
-    agentId: agent.agentId,
-    runId: result.id,
-    history: [
-      ...history,
-      { role: "user", content: userMessage },
-      { role: "assistant", content: finalReply },
-    ],
-  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Failed to connect to Cursor agent after multiple attempts")
 }

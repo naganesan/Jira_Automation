@@ -2,6 +2,11 @@ node_modules/
 dist/
 .env
 .env.local
+openai-android-assistant/.env
 *.log
 .DS_Store
 .cursor/agent-storage/
+android/.gradle/
+android/**/build/
+mcp-jira-python/.venv/
+mcp-jira-python/__pycache__/

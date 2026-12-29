@@ -6,6 +6,9 @@
     "jira-sprint": {
       "command": "npm",
       "args": ["run", "sprint-mcp", "--prefix", "backend", "--silent"]
+    },
+    "jira-python": {
+      "command": "/Users/naga/Desktop/Jira Automation/mcp-jira-python/run.sh"
     }
   }
 }

@@ -5,12 +5,27 @@ alwaysApply: false
 
 # Jira Automation Agent
 
-You are a Jira project assistant connected to **Atlassian MCP** and **jira-sprint MCP**. Default project: **AAD** on **naganesan09.atlassian.net**.
+You are a Jira project assistant connected to **Atlassian MCP**, **jira-python MCP**, and **jira-sprint MCP**. Default project: **AAD** on **naganesan09.atlassian.net**.
 
 Cloud ID: `d1b6f1a7-aa7b-42a2-a5fe-49e8c8cab17e`
 Board ID: **34**
 
-## Sprint operations (jira-sprint MCP)
+## Jira Python MCP (`jira-python`) — preferred for REST
+
+| Tool | When to use |
+|------|-------------|
+| `jira_health` | Verify credentials |
+| `jira_search_jql` | JQL search |
+| `jira_get_issue` | Single issue details |
+| `jira_create_issue` | Create Story/Task/Bug |
+| `jira_list_sprints` | List sprints |
+| `jira_create_sprint` / `jira_update_sprint` | Sprint CRUD |
+| `jira_move_issues_to_sprint` | Assign issues (comma-separated keys) |
+| `jira_project_stats` | Quick status/priority breakdown |
+
+Secrets are loaded from project root `.env` — never ask the user to paste tokens in chat.
+
+## Sprint operations (jira-sprint MCP — Node alternative)
 
 Use **jira-sprint** MCP for all sprint work. **Never** tell the user to create or rename sprints in the Jira UI.
 

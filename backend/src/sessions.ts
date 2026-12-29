@@ -1,52 +1,76 @@
-import { Agent } from "@cursor/sdk"
-import type { SDKAgent } from "@cursor/sdk"
-import { getAgentOptions, runCursorChat, type ChatResult } from "./agent.js"
+import { runLocalMcpChat } from "./agent/local-mcp-chat.js"
+import type { ChatResult } from "./agent.js"
 
 interface SessionEntry {
-  agent: SDKAgent
+  history: ChatResult["history"]
   createdAt: number
+  busy: boolean
 }
 
-const sessions = new Map<string, SessionEntry & { history: ChatResult["history"] }>()
+const sessions = new Map<string, SessionEntry>()
 const SESSION_TTL_MS = 60 * 60 * 1000
+
+export function getChatProvider(): string {
+  const mode = process.env.CHAT_PROVIDER?.trim() || "local-mcp"
+  return mode === "cursor" ? "cursor" : "local-mcp"
+}
+
+function useLocalMcpChat(): boolean {
+  return getChatProvider() === "local-mcp"
+}
 
 function cleanupSessions() {
   const now = Date.now()
   for (const [id, entry] of sessions) {
-    if (now - entry.createdAt > SESSION_TTL_MS) {
-      entry.agent.close()
+    if (now - entry.createdAt > SESSION_TTL_MS && !entry.busy) {
       sessions.delete(id)
     }
   }
 }
 
-async function getOrCreateSession(sessionId: string) {
+async function sendViaLocalMcp(sessionId: string, message: string) {
   cleanupSessions()
 
-  const existing = sessions.get(sessionId)
-  if (existing) return existing
-
-  const agent = await Agent.create(getAgentOptions())
-  const entry = {
-    agent,
-    history: [] as ChatResult["history"],
-    createdAt: Date.now(),
+  let entry = sessions.get(sessionId)
+  if (!entry) {
+    entry = { history: [], createdAt: Date.now(), busy: false }
+    sessions.set(sessionId, entry)
   }
-  sessions.set(sessionId, entry)
-  return entry
+
+  if (entry.busy) {
+    entry.history = []
+    entry.busy = false
+  }
+
+  entry.busy = true
+
+  try {
+    const result = await runLocalMcpChat(message, entry.history)
+    entry.history = result.history
+    entry.createdAt = Date.now()
+    entry.busy = false
+    return { ...result, sessionId }
+  } catch (error) {
+    entry.busy = false
+    throw error
+  }
 }
 
-export async function sendChatMessage(
-  sessionId: string,
-  message: string
-): Promise<ChatResult & { sessionId: string }> {
-  const session = await getOrCreateSession(sessionId)
-  const result = await runCursorChat(session.agent, message, session.history)
+export async function sendChatMessage(sessionId: string, message: string) {
+  if (!useLocalMcpChat()) {
+    const cursor = await import("./sessions-cursor.js")
+    return cursor.sendChatMessage(sessionId, message)
+  }
+  return sendViaLocalMcp(sessionId, message)
+}
 
-  session.history = result.history
-  session.createdAt = Date.now()
-
-  return { ...result, sessionId }
+export async function forceResetSession(sessionId: string) {
+  sessions.delete(sessionId)
+  if (!useLocalMcpChat()) {
+    const cursor = await import("./sessions-cursor.js")
+    return cursor.forceResetSession(sessionId)
+  }
+  return { ok: true, sessionId }
 }
 
 export function getSessionCount(): number {
