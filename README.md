@@ -335,6 +335,14 @@ Returns backend status and config summary.
 
 ---
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup and pull request steps.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
+
 ## Links
 
 - [Atlassian Rovo MCP docs](https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/)
